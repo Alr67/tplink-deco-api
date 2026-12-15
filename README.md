@@ -23,6 +23,26 @@ with DecoClient("192.168.68.1", "admin", "your-password") as deco:
         print(client.name, client.ip, client.connection_type)
 ```
 
+## Two transports
+
+Most features use the router's luci HTTP API through `DecoClient`. Some
+settings the Deco app changes through a second protocol, TPAP, available as
+`DecoClient.app(email)` (see
+[Channel and channel width (app protocol)](#channel-and-channel-width-app-protocol--tpapclientchannels)).
+
+| Feature | luci (`DecoClient`) | TPAP (`deco.app(email)`) |
+|---------|---------------------|--------------------------|
+| Nodes, clients, WAN, performance, logs | ✓ | clients and nodes with RSSI |
+| Reservations, client names, blocking | ✓ | — |
+| Beamforming, fast roaming, speed test | ✓ | — |
+| Channel and channel width | `set_channel` (fails on some firmware) | ✓ |
+| IoT network on/off | `set_wlan` (fails on some firmware) | ✓ |
+| Pin a client to a node or band | — | ✓ |
+
+On a Deco X50 with firmware 1.11.1 the luci Wi-Fi write
+(`admin/wireless?form=wlan`) returns HTTP 500, so `set_wlan` and
+`set_channel` fail there; use the TPAP services.
+
 ## Available methods
 
 ### Session

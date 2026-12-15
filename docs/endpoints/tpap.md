@@ -175,3 +175,32 @@ by Gson: only the fields the bean declares (`access_time`, `brand`,
 are always written; numeric strings become numbers; and connection types the
 app's enum lacks (`"UNKNOWN"`) become `null`.
 
+
+## 9. Known device quirks
+
+Observed on a Deco X50, firmware 1.11.1:
+
+- The `pake_share` reply has no `start_seq`; every business frame then uses a
+  fresh random signed 32-bit `seq` (the app does the same). Replies are
+  decrypted with their own TSLP `seq`.
+- No AppV2 command is answered until a token is allocated (opcode 1) and
+  verified (opcode 2, payload = the token). Free it with opcode 3 on close.
+- TCP port 20001 (`tmp_port` in discovery) is closed; only the TPAP port is
+  open.
+- `band2_4` in `0x42F0` spells `switch_limit` as `swtich_limit`.
+- `0x42F0` lists DFS channels (52–64) for `band5` although luci reports
+  `support_dfs: false`.
+- The client list reports some 2.4 GHz clients as `connection_type`
+  `["UNKNOWN"]`; their `signal_strength.band2_4` is still set. The app's enum
+  turns that value into `null` when it sends the client back in `0x4013`.
+- The `wireless` opcodes use `band5_1` where the channel opcodes use `band5`.
+
+## 10. Finding more opcodes
+
+The opcode → name table is the `map.put(Short.valueOf(…), "TMP_APPV2_OP_…")`
+block in the app's `com.tplink.libtpnetwork.mesh.global.a0` class (Deco
+Android app, decompiled). Request bodies are the app's `*Bean`/`*Params`
+classes serialised by Gson (nulls dropped). Commands built through
+`mesh.context.base.a` are wrapped as
+`{"params": <bean>, "config_version": <epoch ms>}`. `*_GET` opcodes are safe
+to probe with `TpapClient.request(opcode)`; anything else writes.

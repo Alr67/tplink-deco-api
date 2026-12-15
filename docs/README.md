@@ -41,6 +41,7 @@ batching live in the protocol pages.
 | [`auth-protocol.md`](./auth-protocol.md) | RSA/AES handshake, login flow, `sign`/`seq`, crypto parameters |
 | [`protocol/transport-and-dispatch.md`](./protocol/transport-and-dispatch.md) | URL layout, `form`/`operation`/`params`, response envelope, error codes, batch requests, plaintext endpoints |
 | [`protocol/cloud-api.md`](./protocol/cloud-api.md) | TP-Link cloud hosts, account API and device passthrough |
+| [`endpoints/tpap.md`](./endpoints/tpap.md) | TPAP, the app protocol: TDP discovery, TLS + TSLP framing, SPAKE2+ login, AES-CCM, TMP/AppV2, opcodes for channels, IoT network and clients |
 
 ### Endpoints (by functionality)
 
