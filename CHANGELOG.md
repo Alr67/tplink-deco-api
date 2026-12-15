@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- Device now exposes each satellite's backhaul: connection_type, is_wired_backhaul, backhaul_speed and backhaul_max_speed, per-band signal_strength, tx_rate_list and rx_rate_list (as BandReading), plus parent_device_id, previous, easymesh_role, port_count and eth_bkhl_ports. All default to empty or None on the gateway and older firmware.
+- iter_system_log(severity) builds the system log once and reads every page, so reading the whole log no longer makes the router's web server time out.
+- deco.wireless.get_beamforming() and set_beamforming() read and toggle beamforming; set_fast_roaming() turns 802.11r on or off.
+- deco.wireless.set_channel() sets a band's host channel (or "auto") and channel width, validating both before sending.
+- New TpapClient speaks the Deco app protocol (TPAP: TLS, SPAKE2+ login, AES-CCM) and exposes app.channels.get_channel_settings() and set_channel_settings(band, channel=, bandwidth=), which read and set each band's channel and channel width where the luci API cannot. Open it with DecoClient.app(email) or TpapClient(host, email, password); login checks TDP discovery first so a wrong account never counts towards the device lockout.
+- New app.wireless service on TpapClient: get_wireless_settings() returns AppWirelessSettings (main, guest and IoT network per band) and set_iot_network(enable=) turns the IoT network on or off, sending the same payload as the Deco app and keeping its SSID and password.
+- New app.clients service on TpapClient: get_clients() returns AppClient records (serving node device_id, per-band signal_strength, link_priority as AppLinkPriority), get_nodes() returns AppNode records (device_id, mac, nickname, role), and set_link_priority(mac, device_id=, band=) pins a client to a node and/or band (None means automatic), sending the client record the app sends after validating the MAC, band and node against a fresh read.
+- AppClient.bands resolves the firmware's "UNKNOWN" connection type to the band that reports a non-zero signal strength.
+- New deco.speed_test service starts, reads and stops the internet speed test, returning SpeedTestResult; run() starts a test and waits for the result.
+
 ## [2.2.0](https://github.com/roquerodrigo/tplink-deco-api/compare/v2.1.1...v2.2.0) (2026-11-21)
 
 Adds support for LTE and 5G Deco gateways, LAN IP and Wi-Fi editing, node reboot, and an endpoint capability probe.

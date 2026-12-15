@@ -36,11 +36,13 @@ from .services import (
     ClientService,
     DeviceService,
     NetworkService,
+    SpeedTestService,
     WirelessService,
 )
+from .tpap import TpapClient
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from types import TracebackType
 
 log: logging.Logger = logging.getLogger("tplink_deco_api.client")
@@ -69,6 +71,7 @@ class DecoClient:
         self._network = NetworkService(self.request)
         self._wireless = WirelessService(self.request)
         self._devices = DeviceService(self.request)
+        self._speed_test = SpeedTestService(self.request)
         self._capabilities = CapabilityService(self._request_raw)
 
     @property
@@ -97,9 +100,25 @@ class DecoClient:
         return self._devices
 
     @property
+    def speed_test(self) -> SpeedTestService:
+        """Run the gateway's internet speed test."""
+        return self._speed_test
+
+    @property
     def capabilities(self) -> CapabilityService:
         """Find out which documented read endpoints this model answers."""
         return self._capabilities
+
+    def app(self, email: str, *, timeout: float = 15.0) -> TpapClient:
+        """Return a TPAP client for this router, for settings luci does not expose.
+
+        ``email`` is the TP-Link ID that owns the network; the password is this
+        client's admin password, which the app protocol shares. The returned
+        client is not logged in: use it as a context manager or call
+        :meth:`TpapClient.login`. Its ``channels`` service reads and sets the
+        Wi-Fi channel and channel width.
+        """
+        return TpapClient(self._host, email, self._password, timeout=timeout)
 
     def __enter__(self) -> Self:
         self.login()
@@ -299,6 +318,24 @@ class DecoClient:
         if page is None and newest_page != chosen_page.page:
             return self._read_system_log_page(newest_page)
         return chosen_page
+
+    def iter_system_log(self, severity: int) -> Iterator[SystemLogPage]:
+        """Yield every page of the system log, oldest first, building the log once.
+
+        Unlike calling :meth:`get_system_log` per page, the log is built a
+        single time, which keeps slow firmware from timing out. ``severity``
+        has the same meaning as in :meth:`get_system_log`. Nothing is sent
+        until iteration starts.
+        """
+        self.request(
+            "admin/log_export",
+            "feedback_log",
+            {"operation": "build", "params": {"level": severity}},
+        )
+        first_page = self._read_system_log_page(0)
+        yield first_page
+        for page in range(1, first_page.total_pages):
+            yield self._read_system_log_page(page)
 
     def _read_system_log_page(self, page: int) -> SystemLogPage:
         result = self.request(

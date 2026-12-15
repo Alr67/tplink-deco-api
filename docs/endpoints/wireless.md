@@ -110,6 +110,11 @@ writes `params.<band>.host` (enable key from the table above) or
 `params.<band>.guest` (`enable`). Only the passed fields are sent; the
 payload follows this section and has not been checked on hardware.
 
+SDK: `deco.wireless.set_channel(band, *, channel=None, channel_width=None)`
+writes `params.<band>.host.channel` (a number, or `"auto"`) and
+`params.<band>.host.channel_width` (`HT20` / `HT40` / `HT80` / `HT160`). Also
+not checked on hardware.
+
 ## `power`
 
 **read** → `{ "operation": "read", "params": { "device_mac": "default" } }`
@@ -134,7 +139,8 @@ Seen on a Deco X50-5G (firmware 1.1.3):
 
 | Form | Result | SDK |
 |------|--------|-----|
-| `ieee80211r` | `{ "enable": false }` | `deco.wireless.get_fast_roaming()` |
+| `ieee80211r` | `{ "enable": false }` | `deco.wireless.get_fast_roaming()`, `set_fast_roaming(enable=…)` |
+| `beamforming` | `{ "enable": true }` | `deco.wireless.get_beamforming()`, `set_beamforming(enable=…)` |
 | `bandwidth_enhance` | `{ "enable_ht160": true }` | `deco.wireless.get_ht160_enabled()` |
 | `operation_mode` | `{ "mode": "AP" }` | `deco.wireless.get_operation_mode()` |
 | `bridge` | `{ "support_plc": false, "location": "good", "status": "getting" }` | `deco.wireless.get_bridge()` → `WirelessBridge` |

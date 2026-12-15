@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import string
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .._json import get_bool, get_str
 from ..models import WirelessBridge
@@ -28,6 +28,14 @@ _HOST_ENABLE_KEYS: Mapping[str, str] = {
     "band6": "enable_6g",
     "band6_2": "enable_6g2",
 }
+_CHANNEL_WIDTHS: frozenset[str] = frozenset({"HT20", "HT40", "HT80", "HT160"})
+_CHANNEL_RANGES: Mapping[str, range] = {
+    "band2_4": range(1, 15),
+    "band5_1": range(32, 178),
+    "band5_2": range(32, 178),
+    "band6": range(1, 234),
+    "band6_2": range(1, 234),
+}
 
 
 class WirelessService:
@@ -39,6 +47,18 @@ class WirelessService:
     def get_fast_roaming(self) -> bool:
         """Return whether 802.11r fast roaming is enabled."""
         return get_bool(self._read("ieee80211r"), "enable")
+
+    def set_fast_roaming(self, *, enable: bool) -> None:
+        """Turn 802.11r fast roaming on or off."""
+        self._write("ieee80211r", enable=enable)
+
+    def get_beamforming(self) -> bool:
+        """Return whether beamforming is enabled."""
+        return get_bool(self._read("beamforming"), "enable")
+
+    def set_beamforming(self, *, enable: bool) -> None:
+        """Turn beamforming on or off."""
+        self._write("beamforming", enable=enable)
 
     def get_ht160_enabled(self) -> bool:
         """Return whether 160 MHz channels are allowed on 5 GHz."""
@@ -83,8 +103,61 @@ class WirelessService:
         params: dict[str, JsonValue] = {band: {"guest" if guest else "host": network}}
         self._send(_PATH, "wlan", {"operation": "write", "params": params})
 
+    def set_channel(
+        self,
+        band: WlanBandName,
+        *,
+        channel: int | Literal["auto"] | None = None,
+        channel_width: str | None = None,
+    ) -> None:
+        """Change the channel or channel width of one band's host network.
+
+        ``channel="auto"`` lets the router pick; ``channel_width`` is one of
+        ``HT20``, ``HT40``, ``HT80`` or ``HT160``. Only the arguments that are
+        not ``None`` are sent, inside the same ``wlan`` write as :meth:`set_wlan`.
+        """
+        if band not in _HOST_ENABLE_KEYS:
+            message = f"Failed to set channel: unknown band {band!r}"
+            raise ValueError(message)
+        host: dict[str, JsonValue] = {}
+        if channel is not None:
+            host["channel"] = _require_channel(band, channel)
+        if channel_width is not None:
+            host["channel_width"] = _require_channel_width(channel_width)
+        if not host:
+            message = "Failed to set channel: pass at least one of channel or channel_width"
+            raise ValueError(message)
+        params: dict[str, JsonValue] = {band: {"host": host}}
+        self._send(_PATH, "wlan", {"operation": "write", "params": params})
+
     def _read(self, form: str) -> JsonObject:
         return self._send(_PATH, form, {"operation": "read"})
+
+    def _write(self, form: str, *, enable: bool) -> None:
+        self._send(_PATH, form, {"operation": "write", "params": {"enable": enable}})
+
+
+def _require_channel(band: str, value: int | str) -> int | str:
+    if value == "auto":
+        return value
+    allowed = _CHANNEL_RANGES[band]
+    if isinstance(value, bool) or not isinstance(value, int) or value not in allowed:
+        message = (
+            f"Failed to set channel: channel for {band} must be 'auto' or"
+            f" {allowed.start} to {allowed.stop - 1}, got {value!r}"
+        )
+        raise ValueError(message)
+    return value
+
+
+def _require_channel_width(value: str) -> str:
+    if value not in _CHANNEL_WIDTHS:
+        message = (
+            f"Failed to set channel: channel_width must be one of"
+            f" {', '.join(sorted(_CHANNEL_WIDTHS))}, got {value!r}"
+        )
+        raise ValueError(message)
+    return value
 
 
 def _require_ssid(value: str) -> str:

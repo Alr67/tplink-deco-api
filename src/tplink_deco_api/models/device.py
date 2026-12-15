@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .._json import JsonObject, get_bool, get_int, get_object, get_str
+from .._json import (
+    JsonObject,
+    get_bool,
+    get_int,
+    get_int_tuple,
+    get_object,
+    get_optional_int,
+    get_str,
+    get_str_tuple,
+)
 from ._utils import decode_b64, normalize_mac
+from .band_reading import BandReading
 from .signal_level import SignalLevel
 
 
 @dataclass(frozen=True)
 class Device:
-    """One Deco mesh node (gateway, satellite, …)."""
+    """One Deco mesh node (gateway, satellite, …).
+
+    The backhaul fields default to empty or ``None``: the gateway and older
+    firmware do not send them.
+    """
 
     mac: str
     device_ip: str
@@ -37,6 +51,22 @@ class Device:
     support_plc: bool
     oversized_firmware: bool
     nand_flash: bool
+    connection_type: tuple[str, ...] = ()
+    backhaul_speed: int | None = None
+    backhaul_max_speed: int | None = None
+    signal_strength: BandReading = field(default_factory=BandReading)
+    tx_rate_list: BandReading = field(default_factory=BandReading)
+    rx_rate_list: BandReading = field(default_factory=BandReading)
+    parent_device_id: str = ""
+    previous: str = ""
+    easymesh_role: str = ""
+    port_count: int | None = None
+    eth_bkhl_ports: tuple[int, ...] = ()
+
+    @property
+    def is_wired_backhaul(self) -> bool:
+        """Return ``True`` when this satellite reaches its parent over Ethernet."""
+        return "wired" in self.connection_type
 
     @classmethod
     def from_api(cls, data: JsonObject) -> Device:
@@ -66,4 +96,16 @@ class Device:
             support_plc=get_bool(data, "support_plc"),
             oversized_firmware=get_bool(data, "oversized_firmware"),
             nand_flash=get_bool(data, "nand_flash"),
+            connection_type=get_str_tuple(data, "connection_type"),
+            # The firmware spells these keys "backhual".
+            backhaul_speed=get_optional_int(data, "backhual_speed"),
+            backhaul_max_speed=get_optional_int(data, "backhual_max_speed"),
+            signal_strength=BandReading.from_api(get_object(data, "signal_strength")),
+            tx_rate_list=BandReading.from_api(get_object(data, "tx_rate_list")),
+            rx_rate_list=BandReading.from_api(get_object(data, "rx_rate_list")),
+            parent_device_id=get_str(data, "parent_device_id"),
+            previous=normalize_mac(get_str(data, "previous")),
+            easymesh_role=get_str(data, "easymesh_role"),
+            port_count=get_optional_int(data, "port_count"),
+            eth_bkhl_ports=get_int_tuple(data, "eth_bkhl_ports"),
         )

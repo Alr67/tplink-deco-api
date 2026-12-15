@@ -364,6 +364,15 @@ Served at `/admin/administration`.
 
 ---
 
+## App protocol (TPAP) — [tpap.md](./tpap.md)
+
+Not luci: TLS on port 30001 with a SPAKE2+ login. Used for settings the
+HTTP API does not expose, such as channel and channel width
+(`0x42F0`–`0x42F2`) and per-client link priority (`0x400F`, `0x4012`,
+`0x4013`).
+
+---
+
 ## Coverage
 
 Every request path the router serves is represented above (67 controllers,

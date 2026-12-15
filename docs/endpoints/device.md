@@ -69,9 +69,22 @@ response: [`../api-responses/device_list.json`](../api-responses/device_list.jso
 | `set_gateway_support` | Whether the node can become gateway/master. |
 | `support_plc` / `oversized_firmware` / `nand_flash` | Capability flags. |
 
-The raw payload also carries `device_id`, `parent_device_id`,
-`second_parent_device_id`, `connection_type`, `speed_diagnose`, `port_count`
-and `owner_transfer` (not modelled by the SDK).
+Satellites also carry backhaul fields, which the SDK models (the gateway sends
+none of them):
+
+| Field | Meaning |
+|-------|---------|
+| `connection_type` | `["wired"]` or the backhaul bands, e.g. `["band2_4", "band5"]`. |
+| `backhual_speed` / `backhual_max_speed` | Wired backhaul link speed (Mbps, as a string); misspelled by the firmware. SDK: `backhaul_speed` / `backhaul_max_speed`. |
+| `signal_strength` | Per-band backhaul RSSI in dBm; `{}` on a wired satellite. |
+| `tx_rate_list` / `rx_rate_list` | Per-band backhaul rate in Mbps, as strings or ints. |
+| `parent_device_id` / `previous` | Upstream node id / MAC. |
+| `easymesh_role` | `agent` on satellites. |
+| `port_count` / `eth_bkhl_ports` | Ethernet port count / ports used for the wired backhaul. |
+
+Seen on an X50 (firmware 1.11.1). The raw payload also carries `device_id`,
+`second_parent_device_id`, `speed_diagnose`, `topology`, `wired_port_list` and
+`owner_transfer` (not modelled by the SDK).
 
 **remove** → `{ "operation": "remove", "params": { "device_id": "<id>" } }`
 Unbinds the node from the mesh group.
@@ -92,7 +105,11 @@ SDK model: `DeviceMode` (`get_device_mode()`). Sample response:
 ## `speedtest` & `get_server`
 
 **speedtest** — `read` returns the current result, `write` starts a run, `stop`
-aborts it.
+aborts it. On an X50 an idle `read` returned
+`{ "down_speed": -1, "up_speed": -1, "last_speed_test_time": 0, "ever_tested": false, "status": "idle" }`.
+SDK: `deco.speed_test` (`get_result()` → `SpeedTestResult`, `start()`, `stop()`,
+`run()`). `start` and `stop` send no `params`; that and the running `status`
+value have not been checked on hardware.
 
 **get_server** — `read` returns the speed-test server list; `clear` clears the
 stored monthly history.

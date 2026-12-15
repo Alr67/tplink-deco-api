@@ -83,3 +83,26 @@ def get_str_tuple(data: JsonObject, key: str) -> tuple[str, ...]:
     if not isinstance(value, (list, tuple)):
         return ()
     return tuple(item for item in value if isinstance(item, str))
+
+
+def get_optional_int(data: JsonObject, key: str) -> int | None:
+    """Return ``data[key]`` coerced to int, or ``None`` when absent or not numeric."""
+    value = data.get(key)
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def get_int_tuple(data: JsonObject, key: str) -> tuple[int, ...]:
+    """Return ``data[key]`` as a tuple of ints, dropping items that are not integers."""
+    value = data.get(key)
+    if not isinstance(value, (list, tuple)):
+        return ()
+    return tuple(item for item in value if isinstance(item, int) and not isinstance(item, bool))

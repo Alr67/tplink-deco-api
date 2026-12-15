@@ -139,3 +139,76 @@ def test_set_wlan_rejects_unknown_band() -> None:
     with pytest.raises(ValueError, match="unknown band"):
         service.set_wlan("band7", enable=True)  # type: ignore[arg-type]
     assert sender.calls == []
+
+
+def test_set_fast_roaming_writes_enable() -> None:
+    service, sender = _service()
+    service.set_fast_roaming(enable=True)
+    assert sender.calls == [
+        ("admin/wireless", "ieee80211r", {"operation": "write", "params": {"enable": True}})
+    ]
+
+
+def test_get_beamforming() -> None:
+    service, sender = _service({"enable": True})
+    assert service.get_beamforming() is True
+    assert sender.calls == [("admin/wireless", "beamforming", {"operation": "read"})]
+
+
+def test_set_beamforming_writes_enable() -> None:
+    service, sender = _service()
+    service.set_beamforming(enable=False)
+    assert sender.calls == [
+        ("admin/wireless", "beamforming", {"operation": "write", "params": {"enable": False}})
+    ]
+
+
+def test_set_channel_sends_channel_and_width_under_host() -> None:
+    service, sender = _service()
+    service.set_channel("band5_1", channel=48, channel_width="HT80")
+    assert sender.calls == [
+        (
+            "admin/wireless",
+            "wlan",
+            {
+                "operation": "write",
+                "params": {"band5_1": {"host": {"channel": 48, "channel_width": "HT80"}}},
+            },
+        )
+    ]
+
+
+def test_set_channel_auto_alone() -> None:
+    service, sender = _service()
+    service.set_channel("band2_4", channel="auto")
+    assert sender.calls[0][2]["params"] == {"band2_4": {"host": {"channel": "auto"}}}
+
+
+def test_set_channel_width_alone() -> None:
+    service, sender = _service()
+    service.set_channel("band2_4", channel_width="HT40")
+    assert sender.calls[0][2]["params"] == {"band2_4": {"host": {"channel_width": "HT40"}}}
+
+
+@pytest.mark.parametrize(
+    ("band", "kwargs", "match"),
+    [
+        ("band2_4", {}, "at least one"),
+        ("band7", {"channel": 3}, "unknown band"),
+        ("band2_4", {"channel": 0}, "channel for band2_4"),
+        ("band2_4", {"channel": 36}, "channel for band2_4"),
+        ("band5_1", {"channel": 3}, "channel for band5_1"),
+        ("band6", {"channel": 300}, "channel for band6"),
+        ("band2_4", {"channel": True}, "channel for band2_4"),
+        ("band2_4", {"channel": "11"}, "channel for band2_4"),
+        ("band2_4", {"channel_width": "HT320"}, "channel_width must be one of"),
+        ("band2_4", {"channel_width": "auto"}, "channel_width must be one of"),
+    ],
+)
+def test_set_channel_rejects_bad_input_before_sending(
+    band: WlanBandName, kwargs: dict[str, object], match: str
+) -> None:
+    service, sender = _service()
+    with pytest.raises(ValueError, match=match):
+        service.set_channel(band, **kwargs)  # type: ignore[arg-type]
+    assert sender.calls == []

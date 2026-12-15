@@ -101,3 +101,41 @@ def test_get_system_log_reads_a_chosen_page() -> None:
 
     assert request.call_args_list == [_build(5), _read(1)]
     assert page.page == 1
+
+
+def test_iter_system_log_builds_once_and_reads_every_page() -> None:
+    client = DecoClient("192.0.2.1", "admin", "secret")
+    responses = [
+        {},
+        {"logList": [{"content": "a"}], "totalNum": 3},
+        {"logList": [{"content": "b"}], "totalNum": 3},
+        {"logList": [{"content": "c"}], "totalNum": 3},
+    ]
+    with patch.object(client, "request", side_effect=responses) as request:
+        pages = list(client.iter_system_log(5))
+
+    assert request.call_args_list == [_build(5), _read(0), _read(1), _read(2)]
+    assert [page.page for page in pages] == [0, 1, 2]
+    assert [entry.message for page in pages for entry in page.entries] == ["a", "b", "c"]
+
+
+def test_iter_system_log_yields_the_only_page_of_an_empty_log() -> None:
+    client = DecoClient("192.0.2.1", "admin", "secret")
+    with patch.object(client, "request", side_effect=[{}, {"logList": [], "totalNum": 0}]) as req:
+        pages = list(client.iter_system_log(8))
+
+    assert req.call_args_list == [_build(8), _read(0)]
+    assert pages == [SystemLogPage(0, 0, ())]
+
+
+def test_iter_system_log_sends_nothing_until_iterated() -> None:
+    client = DecoClient("192.0.2.1", "admin", "secret")
+    with patch.object(client, "request") as request:
+        client.iter_system_log(5)
+
+    request.assert_not_called()
+
+
+def test_client_exposes_the_speed_test_service() -> None:
+    client = DecoClient("192.0.2.1", "admin", "secret")
+    assert client.speed_test is client.speed_test

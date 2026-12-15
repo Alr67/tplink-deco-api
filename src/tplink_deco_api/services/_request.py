@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 type RequestSender = Callable[[str, str, Mapping[str, JsonValue]], JsonObject]
 type RawRequestSender = Callable[[str, str, Mapping[str, JsonValue]], JsonValue]
+type OpcodeRequestSender = Callable[[int, Mapping[str, JsonValue] | None], JsonObject]
 
 _MAC_PATTERN: re.Pattern[str] = re.compile(r"[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}")
 

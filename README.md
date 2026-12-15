@@ -50,6 +50,11 @@ with DecoClient("192.168.68.1", "admin", "your-password") as deco:
 | `get_time_settings(device_mac?)` | `TimeSettings` |
 | `get_log_types()` | `list[LogType]` |
 | `get_system_log(severity, page?)` | `SystemLogPage` |
+| `iter_system_log(severity)` | `Iterator[SystemLogPage]` |
+
+`iter_system_log` builds the log once and then reads every page, oldest
+first. Prefer it to calling `get_system_log` per page, which rebuilds the log
+each time and can make the router's web server time out.
 
 ### Client management — `deco.clients`
 
@@ -100,13 +105,112 @@ answering; open a new `DecoClient` on the new IP.
 | Method | Returns |
 |--------|---------|
 | `get_fast_roaming()` | `bool` |
+| `set_fast_roaming(*, enable)` | `None` |
+| `get_beamforming()` | `bool` |
+| `set_beamforming(*, enable)` | `None` |
 | `get_ht160_enabled()` | `bool` |
 | `get_operation_mode()` | `str` |
 | `get_bridge()` | `WirelessBridge` |
 | `set_wlan(band, *, guest?, ssid?, password?, enable?)` | `None` |
+| `set_channel(band, *, channel?, channel_width?)` | `None` |
 
 `set_wlan` sends only the arguments you pass; SSID and password are
-base64-encoded for you.
+base64-encoded for you. `set_channel` changes a band's host network:
+`channel` is a channel number valid for the band or `"auto"`, and
+`channel_width` is one of `HT20`, `HT40`, `HT80` or `HT160`. Bad values raise
+`ValueError` before anything is sent.
+
+### Channel and channel width (app protocol) — `TpapClient.channels`
+
+Some firmware ignores `set_channel` over luci. The Deco app changes the
+channel through a second protocol, TPAP (TLS on port 30001, SPAKE2+ login,
+AES-CCM frames), which `TpapClient` speaks. It logs in with the **TP-Link ID**
+that owns the network (`email`) and the same password as the admin login.
+
+```python
+from tplink_deco_api import DecoClient, TpapClient
+
+with DecoClient("192.168.0.1", "admin", "password").app("me@example.com") as app:
+    settings = app.channels.get_channel_settings()
+    print(settings.band5.channel, settings.band5.bandwidth, settings.band5.auto_channel)
+    app.channels.set_channel_settings("band5", channel=36)        # fixed channel
+    app.channels.set_channel_settings("band2_4", bandwidth="auto")  # auto width
+
+# or standalone
+with TpapClient("192.168.0.1", "me@example.com", "password") as app:
+    ...
+```
+
+| Method | Returns |
+|--------|---------|
+| `DecoClient.app(email, *, timeout?)` | `TpapClient` (not logged in) |
+| `TpapClient(host, email, password, *, port?, timeout?, verify_owner?)` | — |
+| `login()` / `close()` | `None` |
+| `request(opcode, payload?)` | `JsonObject` (`result` of the reply) |
+| `request_raw(opcode, payload?)` | `bytes` |
+| `channels.get_channel_settings()` | `ChannelSettings` |
+| `channels.set_channel_settings(band, *, channel?, bandwidth?)` | `ChannelSwitchResult` |
+| `channels.get_switch_status()` | `str` (`"success"`, `"fail"`, …) |
+| `wireless.get_wireless_settings()` | `AppWirelessSettings` |
+| `wireless.set_iot_network(*, enable)` | `None` |
+| `clients.get_clients()` | `list[AppClient]` |
+| `clients.get_nodes()` | `list[AppNode]` |
+| `clients.set_link_priority(mac, *, device_id?, band?)` | `None` |
+| `discover(host, *, timeout?)` | `TdpInfo` |
+
+Bands are `band2_4`, `band5`, `band5_2`, `band6` and `band6_2`. `channel` and
+`bandwidth` take an integer or `"auto"` (automatic width exists on `band2_4`
+only); both are checked against a fresh read of the supported widths and
+channels, and invalid values raise `ValueError` before anything is sent. If
+only the width changes and the fixed channel is not usable at the new width,
+the band falls back to automatic channel, as the app does. Applying a change
+restarts the radios: Wi-Fi clients drop for about `countdown` seconds.
+
+`app.wireless` reads the main, guest and IoT network of every band
+(`band2_4`, `band5_1`, …) and turns the IoT network on or off, which some
+firmware rejects over luci:
+
+```python
+with DecoClient("192.168.0.1", "admin", "password").app("me@example.com") as app:
+    print(app.wireless.get_wireless_settings().iot_enabled)
+    app.wireless.set_iot_network(enable=False)
+```
+
+`set_iot_network` sends what the app's IoT switch sends: only the `iot` object
+of each band, copied from a fresh read with `enable` changed, so the IoT SSID,
+password and security stay as they are and the main and guest networks are
+not touched. Turning it off covers `band2_4`, `band5_1` and `band5_2`;
+turning it on covers `band2_4` only, as the app does. IoT passwords are kept
+in `AppIotNetwork.password` but left out of its `repr`.
+
+`app.clients` lists clients with the node serving them (`device_id`), their
+signal strength per band and their link priority, lists the nodes
+(`AppNode.device_id`, `mac`, `nickname`, `role`), and pins a client to a node
+and/or band as the app's Link Priority screen does:
+
+```python
+with DecoClient("192.168.0.1", "admin", "password").app("me@example.com") as app:
+    nodes = {node.device_id: node.nickname for node in app.clients.get_nodes()}
+    for client in app.clients.get_clients():
+        print(client.mac, nodes.get(client.device_id), client.bands, client.signal_strength)
+    app.clients.set_link_priority("AA:BB:CC:DD:EE:FF", device_id=next(iter(nodes)), band="band2_4")
+    app.clients.set_link_priority("AA:BB:CC:DD:EE:FF")  # back to automatic
+```
+
+`device_id` and `band` (`band2_4`, `band5` or `band6`) default to `None`,
+meaning automatic. The MAC, band and node are validated against a fresh read
+before anything is sent; the request carries the client's full record from
+that read with only `link_priority` replaced, as the app sends it.
+`AppClient.bands` replaces the firmware's `"UNKNOWN"` connection type with the
+band that reports a non-zero signal strength; `connection_type` keeps the raw
+value. The luci client list has no per-band signal, so `ClientDevice` is
+unchanged.
+
+`login()` first runs TDP discovery (UDP 20002) and raises
+`AuthenticationError` without sending the password when the device is not
+bound to `email`: failed TPAP logins count towards a lockout. Pass
+`verify_owner=False` to skip that check. The protocol is described in
+[`docs/endpoints/tpap.md`](./docs/endpoints/tpap.md).
 
 ### Mesh nodes — `deco.devices`
 
@@ -116,6 +220,20 @@ base64-encoded for you.
 
 `reboot` takes node MACs as returned by `get_device_list()`; rebooting the
 gateway drops the session.
+
+### Speed test — `deco.speed_test`
+
+| Method | Returns |
+|--------|---------|
+| `get_result()` | `SpeedTestResult` |
+| `start()` | `None` |
+| `stop()` | `None` |
+| `run(*, timeout?, poll_interval?, sleep?)` | `SpeedTestResult` |
+
+`run` starts a test and polls until it finishes. If it is still running after
+`timeout` seconds (default 120), it stops the test and raises `DecoError`.
+`SpeedTestResult.down_speed` and `up_speed` are `None` until a test has
+produced a result.
 
 ### Supported endpoints — `deco.capabilities`
 
@@ -149,6 +267,11 @@ client.online           # True
 
 device.device_model     # "BE65"
 device.software_ver     # "1.2.10 Build 20251229"
+device.connection_type  # ("band2_4", "band5") or ("wired",)
+device.is_wired_backhaul        # False
+device.signal_strength.band5    # -51 (dBm)
+device.tx_rate_list.band5       # 1441 (Mbps)
+device.backhaul_speed           # 1000 on a wired satellite, else None
 
 wlan.band2_4.host.ssid      # "My Network"
 wlan.band2_4.guest.password # "guest-password"

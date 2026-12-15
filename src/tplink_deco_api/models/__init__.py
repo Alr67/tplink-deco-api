@@ -3,7 +3,18 @@
 from __future__ import annotations
 
 from .address_reservation import AddressReservation, AddressReservationTable
+from .app_client import AppClient, AppLinkPriority
+from .app_node import AppNode
+from .app_wireless_settings import (
+    AppIotNetwork,
+    AppWirelessBand,
+    AppWirelessBandName,
+    AppWirelessSettings,
+)
+from .band_reading import BandReading
 from .blocked_client import BlockedClient
+from .channel_settings import BandChannelSettings, ChannelBandName, ChannelSettings, SupportedWidth
+from .channel_switch_result import ChannelSwitchResult
 from .client_device import ClientDevice
 from .device import Device
 from .device_mode import DeviceMode
@@ -17,6 +28,7 @@ from .mobile_status import MobileStatus
 from .network_totals import NetworkTotals
 from .performance import Performance
 from .signal_level import SignalLevel
+from .speed_test_result import SpeedTestResult
 from .system_log_page import SystemLogEntry, SystemLogPage
 from .time_settings import TimeSettings
 from .wan_info import IpInfo, LanDetails, WanDetails, WanInfo
@@ -36,8 +48,20 @@ from .wlan_config import (
 __all__ = [
     "AddressReservation",
     "AddressReservationTable",
+    "AppClient",
+    "AppIotNetwork",
+    "AppLinkPriority",
+    "AppNode",
+    "AppWirelessBand",
+    "AppWirelessBandName",
+    "AppWirelessSettings",
+    "BandChannelSettings",
+    "BandReading",
     "BlockedClient",
     "CapabilityStatus",
+    "ChannelBandName",
+    "ChannelSettings",
+    "ChannelSwitchResult",
     "ClientDevice",
     "Device",
     "DeviceMode",
@@ -56,6 +80,8 @@ __all__ = [
     "NetworkTotals",
     "Performance",
     "SignalLevel",
+    "SpeedTestResult",
+    "SupportedWidth",
     "SystemLogEntry",
     "SystemLogPage",
     "TimeSettings",
